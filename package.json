@@ -1,0 +1,37 @@
+{
+  "name": "echoread",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Free, unlimited, privacy-first local AI Read-Aloud Chrome Extension powered by Kokoro-82M ONNX.",
+  "type": "module",
+  "scripts": {
+    "generate:icons": "node scripts/generate-icons.mjs",
+    "copy:assets": "node scripts/copy-assets.mjs",
+    "build:main": "vite build",
+    "build:content": "vite build --config vite.content.config.ts",
+    "build": "npm run generate:icons && npm run build:main && npm run build:content && npm run copy:assets",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.5.0",
+    "defuddle": "^0.19.13",
+    "kokoro-js": "^1.2.1",
+    "lucide-react": "^0.475.0",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.305",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.5.3",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.1",
+    "vitest": "^3.0.7"
+  }
+}
