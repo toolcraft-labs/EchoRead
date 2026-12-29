@@ -37,6 +37,7 @@ import {
 } from '../shared/types';
 
 const SLEEP_ALARM_NAME = 'echoread-sleep-timer';
+const SESSION_KEY = 'echoread_session_v1';
 
 let settings: UserSettings = { ...DEFAULT_SETTINGS, filters: { ...DEFAULT_SETTINGS.filters } };
 let modelStatus: ModelStatus = { ...INITIAL_MODEL_STATUS };
@@ -49,6 +50,28 @@ let offscreenCreating: Promise<void> | null = null;
 let instantWaveTimer: number | null = null;
 let instantRunId = 0;
 let tabSyncTimer: number | null = null;
+
+function persistSession() {
+  try {
+    chrome.storage?.session?.set({
+      [SESSION_KEY]: {
+        modelStatus,
+        playbackStatus: playback.status,
+        currentIndex: playback.currentIndex,
+        activeTabId: playback.activeTabId,
+        mode: playback.mode,
+        listeningStyle: playback.listeningStyle,
+        sourceLang: playback.sourceLang,
+        activeAudioLang: playback.activeAudioLang,
+        isTranslated: playback.isTranslated,
+        article: playback.article,
+        sentences: playback.sentences.length <= 400 ? playback.sentences : [],
+      },
+    }).catch?.(() => {});
+  } catch {
+    // ignore if session storage unavailable
+  }
+}
 
 function isRestrictedUrl(url?: string): boolean {
   if (!url) return true;
@@ -129,10 +152,39 @@ async function ensureHydrated() {
   settings = await loadSettings();
   queue = await loadQueue();
   await fetchSystemVoices();
+  try {
+    const sessData = await chrome.storage?.session?.get(SESSION_KEY);
+    const saved = sessData?.[SESSION_KEY] as Record<string, any> | undefined;
+    if (saved) {
+      if (saved.modelStatus && typeof saved.modelStatus === 'object') {
+        modelStatus = { ...INITIAL_MODEL_STATUS, ...saved.modelStatus };
+      }
+      if (saved.article) {
+        playback.article = saved.article;
+        playback.activeTabId = saved.activeTabId ?? null;
+        playback.mode = saved.mode ?? 'full';
+        playback.listeningStyle = saved.listeningStyle ?? 'original';
+        playback.sourceLang = saved.sourceLang ?? saved.article.detectedLang ?? 'en';
+        playback.activeAudioLang = saved.activeAudioLang ?? playback.sourceLang;
+        playback.isTranslated = Boolean(saved.isTranslated);
+        playback.currentIndex = Number(saved.currentIndex ?? 0);
+        if (Array.isArray(saved.sentences) && saved.sentences.length > 0) {
+          playback.sentences = saved.sentences;
+          baseModeSentences = saved.sentences.map((s: SentenceBlock) => ({ ...s }));
+        } else if (Array.isArray(saved.article.blocks)) {
+          playback.sentences = saved.article.blocks;
+          baseModeSentences = saved.article.blocks.map((s: SentenceBlock) => ({ ...s }));
+        }
+        playback.status = saved.playbackStatus === 'playing' ? 'paused' : (saved.playbackStatus ?? 'idle');
+      }
+    }
+  } catch {
+    // ignore session restore failures
+  }
   playback.speed = settings.speed;
   playback.primaryVoiceId = settings.primaryVoiceId;
   playback.secondaryVoiceId = settings.secondaryVoiceId;
-  playback.activeVoiceLabel = getVoiceById(settings.primaryVoiceId).name;
+  refreshActiveVoiceLabel();
 }
 
 function broadcast(msg: Record<string, unknown>) {
@@ -141,6 +193,7 @@ function broadcast(msg: Record<string, unknown>) {
 
 function broadcastState() {
   updateActionBadge();
+  persistSession();
   broadcast({ type: 'STATE_UPDATED', playback });
   if (playback.activeTabId !== null) {
     chrome.tabs
@@ -169,6 +222,7 @@ function broadcastTelemetry(telemetry: PlaybackTelemetry) {
 
 function broadcastModelStatus() {
   updateActionBadge();
+  persistSession();
   broadcast({ type: 'MODEL_STATUS_UPDATED', modelStatus });
 }
 
@@ -183,8 +237,13 @@ async function ensureOffscreen(): Promise<void> {
 
     await chrome.offscreen.createDocument({
       url: 'offscreen.html',
-      reasons: [chrome.offscreen.Reason.AUDIO_PLAYBACK, chrome.offscreen.Reason.BLOBS],
-      justification: 'Run local Kokoro-82M neural TTS, MediaSession playback, WAV export blobs, and image cropping',
+      reasons: [
+        chrome.offscreen.Reason.AUDIO_PLAYBACK,
+        chrome.offscreen.Reason.BLOBS,
+        chrome.offscreen.Reason.WORKERS,
+      ],
+      justification:
+        'Run local Kokoro-82M WebGPU/WASM TTS worker, MediaSession audio, WAV Blob export, and Chrome Built-in AI APIs in a Window context',
     });
   })().finally(() => {
     offscreenCreating = null;
@@ -195,7 +254,43 @@ async function ensureOffscreen(): Promise<void> {
 
 async function sendToOffscreen(msg: Record<string, unknown>) {
   await ensureOffscreen();
-  chrome.runtime.sendMessage({ ...msg, target: 'offscreen' }).catch(() => {});
+  try {
+    await chrome.runtime.sendMessage({ ...msg, target: 'offscreen' });
+  } catch {
+    // Offscreen may have just closed after 30s idle — recreate once and retry
+    try {
+      await ensureOffscreen();
+      await chrome.runtime.sendMessage({ ...msg, target: 'offscreen' });
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/**
+ * Execute Chrome Built-in AI APIs (Summarizer, LanguageModel, Translator, Rewriter, Proofreader)
+ * inside offscreen.html (Window context), falling back locally only if RPC fails.
+ */
+async function runAIInOffscreen<T>(
+  task: 'BUILD_MODE_TRANSCRIPT' | 'TRANSLATE_SENTENCES' | 'REWRITE_SENTENCES' | 'PROOFREAD_DRAFT' | 'ANSWER_QUESTION',
+  payload: Record<string, unknown>,
+  fallback: () => Promise<T>
+): Promise<T> {
+  try {
+    await ensureOffscreen();
+    const resp = await chrome.runtime.sendMessage({
+      target: 'offscreen',
+      type: 'AI_RPC',
+      task,
+      ...payload,
+    });
+    if (resp?.ok && resp.result !== undefined) {
+      return resp.result as T;
+    }
+  } catch {
+    // Fall back safely to local JS implementation
+  }
+  return fallback();
 }
 
 async function ensureContentScript(tabId: number): Promise<boolean> {
@@ -242,8 +337,8 @@ async function syncActiveBrowserTab(tab?: chrome.tabs.Tab | null, autoLoadIfIdle
   };
 
   const isDifferentUrl = Boolean(url && !restricted && playback.article?.url !== url);
-  const isIdle =
-    playback.status === 'idle' || playback.status === 'paused' || playback.status === 'ended';
+  // Keep user's paused article intact — only auto-load when completely idle or finished
+  const isIdle = playback.status === 'idle' || playback.status === 'ended';
 
   if (autoLoadIfIdle && isDifferentUrl && isIdle && !/\.pdf(\?|#|$)/i.test(url)) {
     const article = await extractTabArticleOnly(activeTab.id);
@@ -513,6 +608,7 @@ async function playAtIndex(index: number) {
       speed: settings.speed,
       title: playback.article?.title || 'EchoRead',
       artist: `${playback.article?.siteName || playback.article?.domain || 'Web'} · ${playback.activeVoiceLabel}`,
+      autoReloadDtype: modelStatus.cached ? modelStatus.dtype : undefined,
       lookahead,
     });
   } else {
@@ -598,14 +694,14 @@ async function applyAudioLanguage(targetLangSetting: string, resumePlayback = tr
   playback.translationProgress = 5;
   broadcastState();
 
-  const res = await translateSentencesOnDevice(
-    baseModeSentences,
-    sourceLang,
-    resolvedTarget,
-    (pct) => {
-      playback.translationProgress = pct;
-      broadcastState();
-    }
+  const res = await runAIInOffscreen(
+    'TRANSLATE_SENTENCES',
+    { sentences: baseModeSentences, sourceLang, targetLang: resolvedTarget },
+    () =>
+      translateSentencesOnDevice(baseModeSentences, sourceLang, resolvedTarget, (pct) => {
+        playback.translationProgress = pct;
+        broadcastState();
+      })
   );
 
   playback.translating = false;
@@ -653,7 +749,11 @@ async function loadArticle(
       ? 'hi'
       : 'en';
 
-  const transcript = await buildModeTranscript(article, mode, settings.filters, shadowTarget);
+  const transcript = await runAIInOffscreen(
+    'BUILD_MODE_TRANSCRIPT',
+    { article, mode, filters: settings.filters, shadowTargetLang: shadowTarget },
+    () => buildModeTranscript(article, mode, settings.filters, shadowTarget)
+  );
   baseModeSentences = transcript.sentences.map((s) => ({ ...s }));
   const sourceLang = article.detectedLang || 'en';
 
@@ -972,7 +1072,11 @@ chrome.omnibox?.onInputEntered?.addListener(async (text) => {
     if (!playback.article) await scanActiveTab(false, 'full');
     if (playback.article && question) {
       pausePlaybackOnly();
-      const qa = await answerQuestionGrounded(playback.article, question);
+      const qa = await runAIInOffscreen(
+        'ANSWER_QUESTION',
+        { article: playback.article, question },
+        () => answerQuestionGrounded(playback.article!, question)
+      );
       await speakSnippet(qa.answer, playback.activeAudioLang || playback.sourceLang);
       broadcast({ type: 'QA_ANSWER', qa });
     }
@@ -1299,7 +1403,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           }
           const draft = resp.article as ExtractedArticle;
           const rawDraftText = draft.blocks.map((b) => b.text).join(' ');
-          const proof = await proofreadDraftText(rawDraftText);
+          const proof = await runAIInOffscreen(
+            'PROOFREAD_DRAFT',
+            { text: rawDraftText },
+            () => proofreadDraftText(rawDraftText)
+          );
           draft.proofreadNotes = proof.suggestions;
           await loadArticle(draft, tab.id!, true, 'full');
           if (proof.suggestions.length > 0) {
@@ -1322,7 +1430,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return;
       }
       if (msg.pausePlayback !== false) pausePlaybackOnly();
-      const qa = await answerQuestionGrounded(playback.article, String(msg.question || ''));
+      const qa = await runAIInOffscreen(
+        'ANSWER_QUESTION',
+        { article: playback.article, question: String(msg.question || '') },
+        () => answerQuestionGrounded(playback.article!, String(msg.question || ''))
+      );
       if (msg.speakAnswer) {
         await speakSnippet(qa.answer, playback.activeAudioLang || playback.sourceLang);
       }
@@ -1376,10 +1488,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       playback.listeningStyle = style;
       broadcastState();
 
-      const res = await rewriteSentences(
-        baseModeSentences,
-        style,
-        playback.activeAudioLang || playback.sourceLang
+      const res = await runAIInOffscreen(
+        'REWRITE_SENTENCES',
+        {
+          sentences: baseModeSentences,
+          style,
+          lang: playback.activeAudioLang || playback.sourceLang,
+        },
+        () =>
+          rewriteSentences(
+            baseModeSentences,
+            style,
+            playback.activeAudioLang || playback.sourceLang
+          )
       );
       playback.rewriting = false;
       playback.sentences = res.sentences;
@@ -1457,11 +1578,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           : playback.article.detectedLang.startsWith('en')
           ? 'hi'
           : 'en';
-      const transcript = await buildModeTranscript(
-        playback.article,
-        msg.mode as ListeningMode,
-        settings.filters,
-        shadowTarget
+      const transcript = await runAIInOffscreen(
+        'BUILD_MODE_TRANSCRIPT',
+        {
+          article: playback.article,
+          mode: msg.mode as ListeningMode,
+          filters: settings.filters,
+          shadowTargetLang: shadowTarget,
+        },
+        () =>
+          buildModeTranscript(
+            playback.article!,
+            msg.mode as ListeningMode,
+            settings.filters,
+            shadowTarget
+          )
       );
       baseModeSentences = transcript.sentences.map((s) => ({ ...s }));
       playback.mode = transcript.mode;

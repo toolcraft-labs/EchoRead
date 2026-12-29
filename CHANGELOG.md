@@ -2,6 +2,15 @@
 
 All notable changes to **EchoRead** are documented in this file.
 
+## [1.2.1] — 2026-12-29
+
+### Fixed
+- **Chrome Built-in AI Window-Context RPC Bridge:** Moved `Summarizer`, `LanguageModel`, `Translator`, `Rewriter`, and `Proofreader` execution from the MV3 service worker (where Chrome disables them) into `offscreen.html` (Window context) via `AI_RPC`, unlocking true on-device Gemini Nano on supported Chrome 138+ devices.
+- **Offscreen Document Lifecycle & Session Recovery:** Added `WORKERS` reason alongside `AUDIO_PLAYBACK` and `BLOBS`, `chrome.storage.session` persistence for playback/model state across service worker suspension, 1-retry messaging in `sendToOffscreen()`, and automatic offline Kokoro-82M re-initialization from browser Cache Storage after 30s idle close.
+- **Safe HTML Parsing (`extractor.ts`):** Replaced `temp.innerHTML = result.content` with inert `new DOMParser().parseFromString(...)` to eliminate script/event-handler execution risks.
+- **Offline Storage Quota (`manifest.json`):** Added `"unlimitedStorage"` so Chrome won't evict cached Kokoro-82M weights or saved articles.
+- **Preserve Paused Position on Tab Switch:** `syncActiveBrowserTab()` only auto-loads new pages when completely `idle` or `ended`, keeping paused articles intact with the 1-click **"Read This Page"** banner.
+
 ## [1.2.0] — 2026-12-29
 
 ### Added

@@ -242,9 +242,8 @@ export function extractPageArticle(filters: SmartFilters): ExtractedArticle {
       if (result.author) byline = result.author.trim();
       if (result.site) siteName = result.site.trim();
       if (result.content && result.content.trim().length > 150) {
-        const temp = document.createElement('div');
-        temp.innerHTML = result.content;
-        fallbackHtmlOrText = temp.innerText || temp.textContent || null;
+        const parsedDoc = new DOMParser().parseFromString(result.content, 'text/html');
+        fallbackHtmlOrText = parsedDoc.body?.textContent || null;
       }
     }
   } catch {

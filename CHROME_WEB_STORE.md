@@ -7,7 +7,7 @@ Everything you need to copy-paste when publishing **EchoRead** on the [Chrome We
 ## 1. Store Listing Basics
 
 - **Extension Name:** `EchoRead — Free Local AI Read Aloud`
-- **Version:** `1.2.0`
+- **Version:** `1.2.1`
 - **Category:** `Accessibility` (Secondary: `Productivity`)
 - **Language:** `English` (supports 16 audio languages & 8 UI locales)
 - **Pricing:** Free (Open Source — MIT License)
@@ -133,5 +133,5 @@ Licensed under MIT. Built for accessibility, focus, language learning, and eyes-
 
 > **Tip:** To create the Chrome Web Store upload ZIP:
 > ```bash
-> npm run build && cd dist && zip -r ../echoread-v1.2.0.zip . && cd ..
+> npm run build && cd dist && zip -r ../echoread-v1.2.1.zip . && cd ..
 > ```

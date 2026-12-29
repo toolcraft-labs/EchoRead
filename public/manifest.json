@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "EchoRead — Free Local AI Read Aloud",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Free, unlimited, privacy-first AI read-aloud with local Kokoro-82M voices, Snap & Narrate Vision, Rewriter & Proofreader AI, Reading List sync, Media Keys, and zero-flicker highlighting.",
   "permissions": [
     "activeTab",
@@ -10,6 +10,7 @@
     "sidePanel",
     "offscreen",
     "storage",
+    "unlimitedStorage",
     "contextMenus",
     "tts",
     "readingList",

@@ -1,4 +1,7 @@
-import { narrateImageWithMultimodalAI } from '../shared/chromeAI';
+import { buildModeTranscript } from '../shared/aiModes';
+import { narrateImageWithMultimodalAI, proofreadDraftText, rewriteSentences } from '../shared/chromeAI';
+import { translateSentencesOnDevice } from '../shared/languages';
+import { answerQuestionGrounded } from '../shared/qaEngine';
 import { estimateWordTimings, findActiveWordIndex } from '../shared/textCleaner';
 import { concatenateAudioChunks, encodeWavBlob, safeFileName } from '../shared/wavEncoder';
 import type { ModelDtype, SnapRect } from '../shared/types';
@@ -24,6 +27,8 @@ interface CachedChunk {
 
 let worker: Worker | null = null;
 let modelReady = false;
+let modelInitPromise: Promise<boolean> | null = null;
+let modelInitWaiters: Array<(ok: boolean) => void> = [];
 let jobCounter = 1;
 const pendingJobs = new Map<number, SynthJob>();
 const cache = new Map<string, CachedChunk>();
@@ -199,6 +204,9 @@ function ensureWorker(): Worker {
       });
     } else if (msg.type === 'MODEL_READY') {
       modelReady = true;
+      const waiters = modelInitWaiters.splice(0);
+      modelInitPromise = null;
+      waiters.forEach((fn) => fn(true));
       chrome.runtime.sendMessage({
         type: 'OFFSCREEN_MODEL_READY',
         backend: msg.backend,
@@ -206,6 +214,9 @@ function ensureWorker(): Worker {
       });
     } else if (msg.type === 'MODEL_ERROR') {
       modelReady = false;
+      const waiters = modelInitWaiters.splice(0);
+      modelInitPromise = null;
+      waiters.forEach((fn) => fn(false));
       chrome.runtime.sendMessage({
         type: 'OFFSCREEN_MODEL_ERROR',
         error: msg.error,
@@ -278,6 +289,23 @@ function prebuffer(items: Array<{ text: string; voice: string }> | undefined) {
   }
 }
 
+function ensureModelInitialized(dtype: ModelDtype): Promise<boolean> {
+  if (modelReady) return Promise.resolve(true);
+  if (modelInitPromise) return modelInitPromise;
+
+  const w = ensureWorker();
+  modelInitPromise = new Promise<boolean>((resolve) => {
+    modelInitWaiters.push(resolve);
+    w.postMessage({
+      type: 'INIT_MODEL',
+      wasmBaseUrl: chrome.runtime.getURL('wasm/'),
+      dtype,
+      preferWebGPU: true,
+    });
+  });
+  return modelInitPromise;
+}
+
 async function playSentence(msg: {
   sentenceIndex: number;
   text: string;
@@ -285,6 +313,7 @@ async function playSentence(msg: {
   speed: number;
   title?: string;
   artist?: string;
+  autoReloadDtype?: ModelDtype;
   lookahead?: Array<{ text: string; voice: string }>;
 }) {
   const sessionId = ++activeSessionId;
@@ -295,6 +324,12 @@ async function playSentence(msg: {
   currentSentenceIndex = msg.sentenceIndex;
   currentText = msg.text;
   currentSpeed = msg.speed || 1.0;
+
+  if (!modelReady && msg.autoReloadDtype) {
+    // Re-hydrate Kokoro transparently from browser Cache Storage after offscreen idle close
+    await ensureModelInitialized(msg.autoReloadDtype);
+    if (sessionId !== activeSessionId) return;
+  }
 
   if (!modelReady) {
     chrome.runtime.sendMessage({
@@ -495,18 +530,52 @@ async function analyzeSnapImage(msg: { dataUrl: string; rect: SnapRect; tabTitle
   }
 }
 
-chrome.runtime.onMessage.addListener((msg) => {
-  if (msg?.target !== 'offscreen') return;
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.target !== 'offscreen') return false;
+
+  // Window-context Chrome Built-in AI RPC bridge (Gemini Nano APIs aren't available in MV3 service workers)
+  if (msg.type === 'AI_RPC') {
+    (async () => {
+      try {
+        if (msg.task === 'BUILD_MODE_TRANSCRIPT') {
+          const result = await buildModeTranscript(
+            msg.article,
+            msg.mode,
+            msg.filters,
+            msg.shadowTargetLang
+          );
+          sendResponse({ ok: true, result });
+        } else if (msg.task === 'TRANSLATE_SENTENCES') {
+          const result = await translateSentencesOnDevice(
+            msg.sentences,
+            msg.sourceLang,
+            msg.targetLang
+          );
+          sendResponse({ ok: true, result });
+        } else if (msg.task === 'REWRITE_SENTENCES') {
+          const result = await rewriteSentences(msg.sentences, msg.style, msg.lang);
+          sendResponse({ ok: true, result });
+        } else if (msg.task === 'PROOFREAD_DRAFT') {
+          const result = await proofreadDraftText(msg.text);
+          sendResponse({ ok: true, result });
+        } else if (msg.task === 'ANSWER_QUESTION') {
+          const result = await answerQuestionGrounded(msg.article, msg.question);
+          sendResponse({ ok: true, result });
+        } else {
+          sendResponse({ ok: false, error: 'Unknown AI RPC task' });
+        }
+      } catch (err) {
+        sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) });
+      }
+    })();
+    return true;
+  }
 
   if (msg.type === 'INIT_MODEL') {
     modelReady = false;
-    const w = ensureWorker();
-    w.postMessage({
-      type: 'INIT_MODEL',
-      wasmBaseUrl: chrome.runtime.getURL('wasm/'),
-      dtype: (msg.dtype || 'q8') as ModelDtype,
-      preferWebGPU: true,
-    });
+    modelInitPromise = null;
+    ensureModelInitialized((msg.dtype || 'q8') as ModelDtype);
+    return false;
   } else if (msg.type === 'PLAY_SENTENCE') {
     playSentence(msg);
   } else if (msg.type === 'PAUSE') {
@@ -545,4 +614,5 @@ chrome.runtime.onMessage.addListener((msg) => {
   } else if (msg.type === 'ANALYZE_SNAP_IMAGE') {
     analyzeSnapImage(msg);
   }
+  return false;
 });
