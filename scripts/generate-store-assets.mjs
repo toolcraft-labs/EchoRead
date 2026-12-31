@@ -102,7 +102,7 @@ const assets = [
               <div style="font-size:12px; color:#94A3B8;">Chrome Extension · Open Source</div>
             </div>
           </div>
-          <div class="pill-badge" style="margin-bottom:16px;">● 100% Free · Local AI · Zero Limits</div>
+          <div class="pill-badge" style="margin-bottom:16px;">● Local AI · On-Device Audio</div>
           <h1 style="font-size:44px; line-height:1.08; font-weight:800; letter-spacing:-0.03em; margin-bottom:18px;">
             Turn any webpage into <span class="grad-text">studio audio</span>.
           </h1>
@@ -313,7 +313,7 @@ const assets = [
             <div style="display:flex; align-items:center; justify-content:space-between;">
               <div>
                 <div style="font-size:18px; font-weight:800; color:#fff;">Kokoro-82M v1.0 ONNX</div>
-                <div style="font-size:12px; color:#94A3B8;">Download once (~55–92 MB) · Works 100% offline forever</div>
+                <div style="font-size:12px; color:#94A3B8;">Download once (~55–92 MB) · Works offline locally</div>
               </div>
               <span style="font-size:11px; font-weight:700; color:#6EE7B7; background:rgba(16,185,129,0.14); border:1px solid rgba(52,211,153,0.3); padding:5px 11px; border-radius:999px;">● Ready · WebGPU</span>
             </div>
@@ -406,8 +406,8 @@ const assets = [
       <div style="padding:54px 64px; height:100%; display:flex; flex-direction:column; position:relative; z-index:2;">
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:28px;">
           <div>
-            <div class="pill-badge" style="margin-bottom:12px; color:#6EE7B7; border-color:rgba(52,211,153,0.35); background:rgba(16,185,129,0.12);">100% FREE · OPEN SOURCE · MIT</div>
-            <h1 style="font-size:40px; font-weight:800; letter-spacing:-0.03em;">Save <span class="grad-text">$140/year</span> — keep your data private</h1>
+            <div class="pill-badge" style="margin-bottom:12px; color:#6EE7B7; border-color:rgba(52,211,153,0.35); background:rgba(16,185,129,0.12);">OPEN SOURCE · MIT LICENSE</div>
+            <h1 style="font-size:40px; font-weight:800; letter-spacing:-0.03em;">Private by design — <span class="grad-text">runs locally</span></h1>
           </div>
           <div class="logo-box">${logoSvg}</div>
         </div>
@@ -424,12 +424,12 @@ const assets = [
             </thead>
             <tbody>
               ${[
-                ['Price', 'Free forever ($0)', '~$139 / year', '$120–$240 / year'],
-                ['Neural AI Voices & Caps', 'Unlimited · Kokoro-82M', 'Monthly word caps', 'Credit / tier limits'],
-                ['Privacy', '100% Local on device', 'Cloud uploaded', 'Cloud uploaded'],
+                ['License', 'Open source (MIT)', 'Subscription', 'Subscription'],
+                ['Neural AI Voices', 'Kokoro-82M · Local', 'Monthly word caps', 'Credit / tier limits'],
+                ['Privacy', 'On-device processing', 'Cloud uploaded', 'Cloud uploaded'],
                 ['Skips URLs, Citations & Code', '✓ Built-in & toggleable', '✗ Reads verbatim', '✗ Partial'],
-                ['PDF, Snap Vision & Q&A', '✓ Included free', 'Paid tiers', 'Limited'],
-                ['Local .WAV Audio Export', '✓ Free unlimited', 'Paid / capped', 'Monthly limit'],
+                ['PDF, Snap Vision & Q&A', '✓ Included', 'Paid tiers', 'Limited'],
+                ['Local .WAV Audio Export', '✓ Local export', 'Paid / capped', 'Monthly limit'],
               ].map(([f, e, s, n], i) => `
                 <tr style="border-top:1px solid rgba(255,255,255,0.06); background:${i % 2 ? 'rgba(255,255,255,0.015)' : 'transparent'};">
                   <td style="padding:14px 22px; font-weight:600; color:#E2E8F0;">${f}</td>
@@ -447,7 +447,7 @@ const assets = [
             ['AirPods & Media Keys', 'MediaSession OS widget'],
             ['Sleep Timer', '10–45m smooth fade-out'],
             ['Omnibox: echo', 'Type echo brief / read / ask'],
-            ['Cross-Device Sync', 'Free chrome.storage.sync'],
+            ['Cross-Device Sync', 'Built-in chrome.storage.sync'],
           ].map(([t, s]) => `
             <div class="glass" style="padding:16px 18px; border-radius:14px;">
               <div style="font-size:13px; font-weight:700; color:#fff; margin-bottom:4px;">${t}</div>
@@ -467,10 +467,10 @@ const assets = [
       <div style="height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:52px; position:relative; z-index:2;">
         <div class="logo-box" style="width:108px; height:108px; border-radius:32px; margin-bottom:28px;">${logoSvg.replace(/26/g,'60')}</div>
         <div style="font-size:56px; font-weight:800; letter-spacing:-0.03em; margin-bottom:12px;"><span class="grad-text">EchoRead</span></div>
-        <div style="font-size:26px; font-weight:600; color:#F1F5F9; margin-bottom:24px;">Free Local AI Read-Aloud</div>
+        <div style="font-size:26px; font-weight:600; color:#F1F5F9; margin-bottom:24px;">Local AI Read-Aloud</div>
         <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
           <span class="chip" style="font-size:20px; padding:8px 16px; color:#A5B4FC;">Kokoro-82M</span>
-          <span class="chip" style="font-size:20px; padding:8px 16px; color:#6EE7B7;">100% Private</span>
+          <span class="chip" style="font-size:20px; padding:8px 16px; color:#6EE7B7;">On-Device</span>
           <span class="chip" style="font-size:20px; padding:8px 16px; color:#7DD3FC;">16+ Langs</span>
         </div>
       </div>
@@ -492,10 +492,10 @@ const assets = [
             <span class="grad-text">EchoRead</span><br/>Read Aloud, Reimagined.
           </h1>
           <p style="font-size:20px; color:#94A3B8; line-height:1.5; margin-bottom:26px;">
-            Local Kokoro-82M neural voices • Smart clutter skip • PDF &amp; Snap Vision • Grounded Q&amp;A • 16+ languages. Forever free &amp; private.
+            Local Kokoro-82M neural voices • Smart clutter skip • PDF &amp; Snap Vision • Grounded Q&amp;A • 16+ languages. Runs locally &amp; privately.
           </p>
           <div style="display:flex; gap:10px;">
-            <span class="chip" style="font-size:13px; padding:7px 14px; color:#6EE7B7; border-color:rgba(52,211,153,0.35); background:rgba(16,185,129,0.12);">$0 Forever</span>
+            <span class="chip" style="font-size:13px; padding:7px 14px; color:#6EE7B7; border-color:rgba(52,211,153,0.35); background:rgba(16,185,129,0.12);">Open Source · MIT</span>
             <span class="chip" style="font-size:13px; padding:7px 14px; color:#C7D2FE; border-color:rgba(99,102,241,0.35); background:rgba(99,102,241,0.12);">WebGPU + WASM</span>
             <span class="chip" style="font-size:13px; padding:7px 14px; color:#7DD3FC; border-color:rgba(56,189,248,0.35); background:rgba(56,189,248,0.12);">Offline WAV Export</span>
           </div>
@@ -521,18 +521,24 @@ for (const asset of assets) {
   fs.writeFileSync(htmlPath, asset.html);
 
   const rawPath = asset.finalW ? path.join(tmpDir, `raw-${asset.file}`) : outPath;
+  const profileDir = path.join(tmpDir, `profile-${asset.file}`);
+  fs.mkdirSync(profileDir, { recursive: true });
   execFileSync(
     CHROME,
     [
       '--headless=new',
       '--disable-gpu',
+      '--disable-extensions',
+      '--disable-background-networking',
+      '--no-first-run',
+      `--user-data-dir=${profileDir}`,
       '--hide-scrollbars',
       '--force-device-scale-factor=1',
       `--window-size=${asset.w},${asset.h}`,
       `--screenshot=${rawPath}`,
       `file://${htmlPath}`,
     ],
-    { stdio: 'ignore' }
+    { stdio: 'ignore', timeout: 30000 }
   );
   if (asset.finalW && asset.finalH) {
     execFileSync(
